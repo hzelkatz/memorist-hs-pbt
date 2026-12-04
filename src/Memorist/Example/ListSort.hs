@@ -4,9 +4,7 @@ module Memorist.Example.ListSort where
 
 import Memorist.Memorist as M
 import Memorist.Data.List
-import Memorist.Example.Util
--- import Memorist.Example.List
-import Test.QuickCheck as QC ( Property, SortedList (..), noShrinking, arbitrary, forAll )
+import Test.QuickCheck as QC ( Property, quickCheck, SortedList (..), noShrinking, arbitrary, forAll )
 
 -- insertion sort
 
@@ -20,7 +18,7 @@ insert x []         = [x]
 insert x ys@(y:ys') = if x <= y then x:ys else y : insert x ys'
 -}
 
--- qcN_insertionSortCorrect n = quickCheckN n $ \(xs :: [Int]) ->
+-- qc_insertionSortCorrect = quickCheck $ \(xs :: [Int]) ->
 --     correct (fromPure1 insertionSortM xs) (insertionSort xs)
 
 insertionSortM :: Ord a => Th (ListT a) -> MemoristM (ListT a)
@@ -48,34 +46,45 @@ insertM tx tys = do
                 tzs <- lazy $ insertM tx tys'
                 return $ ConsT ty tzs
 
+prop_insertUBound :: (ReprDemandArb a, Ord (Rep a)) => a -> [a] -> Property
+prop_insertUBound x xs = fromPure2 insertM x xs `upperboundby` \_ d -> sizeD 0 d
 
-qcN_insertUBound :: Int -> IO ()
-qcN_insertUBound n = quickCheckN n $ \(x::Int) (xs::[Int]) ->
-    fromPure2 insertM x xs `upperboundby` \_ d -> sizeD 0 d
+qc_insertUBound :: IO ()
+qc_insertUBound = quickCheck (prop_insertUBound :: Int -> [Int] -> Property)
 
 -- Worst case performance of insertion sort is *not* in O(n log n).
-qcN_insertionSortBoundWrong :: Int -> IO ()
-qcN_insertionSortBoundWrong k = quickCheckN k $ \(xs :: [Int]) ->
+prop_insertionSortBoundWrong :: (ReprDemandArb a, Ord (Rep a)) => [a] -> Property
+prop_insertionSortBoundWrong xs =
     fromPure1 insertionSortM xs `upperboundby`
         \_ _ -> let n = fromIntegral (length xs) in 1 + n * logBase 2 (max 1 n) :: Double
 
-qcN_insertionSortBoundWrong' :: Int -> IO ()
-qcN_insertionSortBoundWrong' k = quickCheckN k $ noShrinking $ \(xs :: [Int]) ->
-    fromPure1 insertionSortM xs `upperboundby`
-        \_ _ -> let n = fromIntegral (length xs) in 1 + n * logBase 2 (max 1 n) :: Double
+qc_insertionSortBoundWrong :: IO ()
+qc_insertionSortBoundWrong = quickCheck (prop_insertionSortBoundWrong :: [Int] -> Property)
 
-qcN_insertionSortBoundWrong'' :: Int -> IO ()
-qcN_insertionSortBoundWrong'' k = quickCheckN k $ noShrinking $ \(xs :: [Int]) ->
+-- If we disable shrinking, we can get some more examples.
+prop_insertionSortBoundWrong' :: Property
+prop_insertionSortBoundWrong' = noShrinking (prop_insertionSortBoundWrong :: [Int] -> Property)
+
+qc_insertionSortBoundWrong' :: IO ()
+qc_insertionSortBoundWrong' = quickCheck prop_insertionSortBoundWrong'
+
+{-
+prop_insertionSortBoundWrong'' :: Property
+prop_insertionSortBoundWrong'' = noShrinking $ \(xs :: [Int]) ->
     fromPure1 insertionSortM xs `upperboundWith` fullDemand $
         \_ _ -> let n = fromIntegral (length xs) in 1 + n * logBase 2 (max 1 n) :: Double
+-}
 
 -- We can give, e.g., the following upper bound on the computation cost in the worst case.
 -- This bound is not the tightest possible but intuitive enough.
 -- This follows our understanding of the algorithm: its worst-case
 -- performance is in O(n^2) where n is the length of the list.
-qcN_insertionSortBound :: Int -> IO ()
-qcN_insertionSortBound n = quickCheckN n $ \(xs::[Int]) ->
+prop_insertionSortBound :: (ReprDemandArb a, Ord (Rep a)) => [a] -> Property
+prop_insertionSortBound xs =
     fromPure1 insertionSortM xs `upperboundby` \_ d -> sizeD 0 d * length xs
+
+qc_insertionSortBound :: IO ()
+qc_insertionSortBound = quickCheck (prop_insertionSortBound :: [Int] -> Property)
 
 {-
 -- Meanwhile in the best case, we expect that each element is compared against
@@ -92,25 +101,35 @@ qcN_insertionSortLBound n = quickCheckN n $ \(xs::[Int]) ->
 -- 
 -- There are various ways to include the sortedness in the statement.
 -- Here we use the SortedList provided by QuickCheck library.
-qcN_insertionSortSortedCost :: Int -> IO ()
-qcN_insertionSortSortedCost n = quickCheckN n $ \(xs :: SortedList Int) ->
-    let sorted = getSorted xs in
-    fromPure1 insertionSortM sorted `exactly` \_ _ -> max 0 (length sorted - 1)
-
-qcN_insertionSortSortedCost' :: Int -> IO ()
-qcN_insertionSortSortedCost' n = quickCheckN n $ \(xs :: SortedList Int) ->
+prop_insertionSortSortedBound :: (ReprDemandArb a, Ord (Rep a)) => SortedList a -> Property
+prop_insertionSortSortedBound xs =
     let sorted = getSorted xs in
     fromPure1 insertionSortM sorted `upperboundby` \_ _ -> length sorted
 
+qc_insertionSortSortedBound :: IO ()
+qc_insertionSortSortedBound = quickCheck (prop_insertionSortSortedBound :: SortedList Int -> Property)
+
+{-
+qc_insertionSortSortedCost :: Int -> IO ()
+qc_insertionSortSortedCost = quickCheck $ \(xs :: SortedList Int) ->
+    let sorted = getSorted xs in
+    fromPure1 insertionSortM sorted `exactly` \_ _ -> max 0 (length sorted - 1)
+-}
+
+{-
 -- But it cannot do better (fewer comparisons than number of elements in the list)
 -- for already-sorted list with less demand on the final result.
 -- The test below will likely provide an example illustrating this.
 -- This is intuitive, since we still have to check every element in the list once
 -- even if we are only need just the head from the sorted list.
-qcN_insertionSortSortedCostWrong :: Int -> IO ()
-qcN_insertionSortSortedCostWrong n = quickCheckN n $ \(xs :: SortedList Int) ->
+prop_insertionSortSortedCostWrong :: (ReprDemandArb a, Ord (Rep a)) => SortedList a -> Property
+prop_insertionSortSortedCostWrong xs =
     let sorted = getSorted xs in
     fromPure1 insertionSortM sorted `upperboundby` \_ d -> sizeD 0 d
+
+qc_insertionSortSortedCostWrong :: IO ()
+qc_insertionSortSortedCostWrong = quickCheck (prop_insertionSortSortedCostWrong :: SortedList Int -> Property)
+-}
 
 -- NOTE: it is also possible to test a similar statement on the worst case performance,
 -- but we need to be careful if we want `exactly` instead of `upperboundby`.
@@ -283,33 +302,44 @@ splitM txs = do
 -- But in general, we might not be able to easily determine a concrete bound
 -- for a function supposed to be in O(n log n) (although this is also true for
 -- any complexity class).
-prop_mergesortUBound :: [Int] -> Property
+prop_mergesortUBound :: (ReprDemandArb a, Ord (Rep a)) => [a] -> Property
 prop_mergesortUBound xs = fromPure1 mergesortM xs `upperboundby`
     \_ _ -> n * logBase 2 (max 1 n)
     where n = fromIntegral (length xs) :: Double
 
-qcN_mergesortUBound :: Int -> IO ()
-qcN_mergesortUBound n = quickCheckN n prop_mergesortUBound
+qc_mergesortUBound :: IO ()
+qc_mergesortUBound = quickCheck (prop_mergesortUBound :: [Int] -> Property)
 
 -- NOTE: since the bound is not specified in terms of the demand,
 -- we can alternatively always test against full demand on the resulting list.
 -- But the test will be much slower to run, due to having to generate the demand
 -- as well as collect and comupte cost agaist the full result list which takes
 -- more time in general, and forcing the computation to be fully performed as well.
-qcN_mergesortUBound' :: Int -> IO ()
-qcN_mergesortUBound' k = quickCheckN k $ \(xs :: [Int]) ->
+prop_mergesortUBound' :: (ReprDemandArb a, Ord (Rep a)) => [a] -> Property
+prop_mergesortUBound' xs =
     let n = fromIntegral (length xs) :: Double in
     fromPure1 mergesortM xs `upperboundWith` fullDemand $
         \_ _ -> n * logBase 2 (max 1 n)
 
+qc_mergesortUBound' :: IO ()
+qc_mergesortUBound' = quickCheck (prop_mergesortUBound' :: [Int] -> Property)
+
 -- If we want to consider demand...
-qcN_mergesortUBound'' :: Int -> IO ()
-qcN_mergesortUBound'' k = quickCheckN k $ \(xs :: [Int]) ->
+prop_mergesortUBoundD :: (ReprDemandArb a, Ord (Rep a)) => [a] -> Property
+prop_mergesortUBoundD xs =
     let n = fromIntegral (length xs) :: Double in
     fromPure1 mergesortM xs `upperboundby`
         \_ d -> n * logBase 2 (max 1 (fromIntegral (sizeD 0 d + 1)))
 
-qcN_mergesortSortedWrong :: Int -> IO ()
-qcN_mergesortSortedWrong n = quickCheckN n $ \(xs :: SortedList Int) ->
+qc_mergesortUBoundD :: IO ()
+qc_mergesortUBoundD = quickCheck (prop_mergesortUBoundD :: [Int] -> Property)
+
+-- Meanwhile, unlike insertion sort, mergesort does not enjoy the linear time
+-- performance when provided an already sorted input.
+prop_mergesortSortedWrong :: (ReprDemandArb a, Ord (Rep a)) => SortedList a -> Property
+prop_mergesortSortedWrong xs =
     let sorted = getSorted xs in
     fromPure1 mergesortM sorted `upperboundby` \_ _ -> length sorted
+
+qc_mergesortSortedWrong :: IO ()
+qc_mergesortSortedWrong = quickCheck (prop_mergesortSortedWrong :: SortedList Int -> Property)

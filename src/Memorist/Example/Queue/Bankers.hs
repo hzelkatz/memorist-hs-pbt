@@ -182,15 +182,21 @@ prop_bankersAmortized q op k =
     where delta (Just q') = potential q' - potential q
           delta _         = 0
 
-qcN_bankersEnqAmortized :: Int -> IO ()
-qcN_bankersEnqAmortized n = quickCheckN n $ \q x -> prop_bankersAmortized q (Enq x :: Op Int) 4
+prop_bankersEnqAmortized :: ReprDemand a => Bankers a -> a -> Property
+prop_bankersEnqAmortized q x = prop_bankersAmortized q (Enq x) 4
 -- before [] [], pot = 0, then r=1, rot []++r' [] takes 1 for append + 3 for rev, pot = 1
 -- cost = 1+1+3=5, delta=1, amort = 5-1=4
 
-qcN_bankersDeqAmortized :: Int -> IO ()
-qcN_bankersDeqAmortized n = quickCheckN n $ \q -> prop_bankersAmortized q (Deq :: Op Int) 4
+prop_bankersDeqAmortized :: ReprDemand a => Bankers a -> Property
+prop_bankersDeqAmortized q = prop_bankersAmortized q Deq 4
 -- before f = r, pot = 0, then f-1, rot f-1++r' [], takes f for append + r+2 for rev, pot = f-1+r
 -- cost = 1+f+r+2=f+r+3, delta=f+r-1-0, amort=f+r+3-(f+r-1)=4
+
+qc_bankersEnqAmortized :: IO ()
+qc_bankersEnqAmortized = quickCheck (prop_bankersEnqAmortized :: Bankers Int -> Int -> Property)
+
+qc_bankersDeqAmortized :: IO ()
+qc_bankersDeqAmortized = quickCheck (prop_bankersDeqAmortized :: Bankers Int -> Property)
 
 -- The property below is somewhat loose in that we do not fix the demand.
 -- NOTE: this is generally faster than the fullDemand version
@@ -201,28 +207,28 @@ prop_bankersAmortized' q op k =
     where delta (Just q') = potential q' - potential q
           delta _         = 0
 
-qcN_bankersEnqAmortized' :: Int -> IO ()
-qcN_bankersEnqAmortized' n = quickCheckN n $ \q x -> prop_bankersAmortized' q (Enq x :: Op Int) 4
+qc_bankersEnqAmortized' :: IO ()
+qc_bankersEnqAmortized' = quickCheck $ \q x -> prop_bankersAmortized' q (Enq x :: Op Int) 4
 
-qcN_bankersDeqAmortized' :: Int -> IO ()
-qcN_bankersDeqAmortized' n = quickCheckN n $ \q -> prop_bankersAmortized' q (Deq :: Op Int) 4
+qc_bankersDeqAmortized' :: IO ()
+qc_bankersDeqAmortized' = quickCheck $ \q -> prop_bankersAmortized' q (Deq :: Op Int) 4
 
 
 -- A simple test that the cost is constant if amortized over the entire trace.
-prop_bankersRunTraceCost :: ReprDemandArb a => Trace1 a -> Property
+prop_bankersRunTraceCost :: ReprDemandArb a => LSTrace a -> Property
 prop_bankersRunTraceCost t = runTraceFromPure (Q.empty :: Bankers a) t
     `upperboundWith` minDemand $ \_ _ -> 4 * traceSize t
 
-qcN_bankersRunTraceCost :: Int -> IO ()
-qcN_bankersRunTraceCost n = quickCheckN n (prop_bankersRunTraceCost :: Trace1 Int -> Property)
+qc_bankersRunTraceCost :: IO ()
+qc_bankersRunTraceCost = quickCheck (prop_bankersRunTraceCost :: LSTrace Int -> Property)
 
 -- Variant that starts with arbitrary queue.
-prop_bankersRunTraceCost' :: ReprDemandArb a => Bankers a -> Trace1 a -> Property
+prop_bankersRunTraceCost' :: ReprDemandArb a => Bankers a -> LSTrace a -> Property
 prop_bankersRunTraceCost' q t =
     runTraceFromPure q t `upperboundWith` minDemand $ \_ _ -> 4 * traceSize t
 
-qcN_bankersRunTraceCost' :: Int -> IO ()
-qcN_bankersRunTraceCost' n = quickCheckN n (prop_bankersRunTraceCost' :: Bankers Int -> Trace1 Int -> Property)
+qcN_bankersRunTraceCost' :: IO ()
+qcN_bankersRunTraceCost' = quickCheck (prop_bankersRunTraceCost' :: Bankers Int -> LSTrace Int -> Property)
 
 -- -----------------------------------------------------------------------------
 

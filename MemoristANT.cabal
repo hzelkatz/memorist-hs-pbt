@@ -9,11 +9,12 @@ build-type:         Simple
 -- extra-doc-files:
 -- extra-source-files:
 
-common warnings
+common settings
     ghc-options: -Wall
+    default-language: GHC2021
 
 library
-    import:           warnings
+    import:           settings
     exposed-modules:
         Memorist.Memorist
         -- Memorist.MemoristStrict
@@ -48,4 +49,13 @@ library
         QuickCheck >=2.17 && < 3
     hs-source-dirs:
         src
-    default-language: GHC2021
+
+executable memorist
+    import:         settings
+    main-is:           Main.hs
+    hs-source-dirs:    app
+    build-depends:
+        base,
+        MemoristANT,
+        QuickCheck >=2.17 && < 3
+    ghc-options: -O2
