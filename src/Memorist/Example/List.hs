@@ -21,7 +21,7 @@ headM txs = do
     xs <- force txs
     case xs of
         ConsT tx _ -> force tx
-        _ -> error "source pattern match failure"
+        _ -> error "empty list"
 
 qc_headCost :: IO ()
 qc_headCost = quickCheck $ \(xs :: NonEmptyList Int) ->
@@ -37,7 +37,7 @@ tailM txs = do
     xs <- force txs
     case xs of
         ConsT _ tys -> force tys
-        _ -> error "source pattern match failure"
+        _ -> error "empty list"
 
 qc_tailCost :: IO ()
 qc_tailCost = quickCheck $ \(xs :: NonEmptyList Int) ->
@@ -55,8 +55,8 @@ appendM txs tys = do
     case xs of
         NilT -> force tys
         ConsT tx txs' -> do
-            tzs <- lazy (appendM txs' tys)
-            pure (ConsT tx tzs)
+            tzs <- lazy $ appendM txs' tys
+            return $ ConsT tx tzs
 
 -- An incorrect attempt (off by 1)
 prop_appendBoundAttempt :: ReprDemandArb a => [a] -> [a] -> Property
@@ -124,8 +124,9 @@ qc_appendInf = quickCheck $ \ (xs :: InfiniteList [Int]) (ys :: InfiniteList [In
         else []
 -}
 -- For simplicity, we only study the number of times takeM is called during recursion,
--- ignoring the arithmetic operations. We also do not go through the full process
--- to translate these operations into the Memorist monad, although this is easy to do.
+-- ignoring the arithmetic operations (the Int subtraction).
+-- We also do not go through the full process to translate the operation into
+-- the Memorist monad since it is strict in their operands anyway in Haskell.
 takeM :: Th Int -> Th (ListT a) -> MemoristM (ListT a)
 takeM tn txs = do
     tick
@@ -133,12 +134,12 @@ takeM tn txs = do
     if 0 < n then do
         xs <- force txs
         case xs of
-            NilT         -> pure NilT
+            NilT         -> return NilT
             ConsT ty tys -> do
-                tn1 <- lazy (pure (n - 1))
-                tzs <- lazy (takeM tn1 tys)
-                pure (ConsT ty tzs)
-    else pure NilT
+                tn1 <- lazy $ return $ n - 1
+                tzs <- lazy $ takeM tn1 tys
+                return $ ConsT ty tzs
+    else return NilT
 
 -- Both bounds should hold; the 2nd one is more precise. 
 
@@ -172,31 +173,18 @@ qc_takeBoundFin = quickCheck $ \n (xs :: [Int]) ->
         rev []     a = a
         rev (x:xs) a = rev xs (x:a)
 -}
--- reverseM :: Th (ListT a) -> MemoristM (ListT a)
--- reverseM tl = tick >> lazy (return NilT) >>= revM tl
---
--- revM :: Th (ListT a) -> Th (ListT a) -> MemoristM (ListT a)
--- revM txs ta = do
---     tick
---     xs <- force txs
---     case xs of
---         NilT -> force ta
---         ConsT tx txs' -> do
---             ta' <- lazy $ return $ ConsT tx ta
---             revM txs' ta'
 reverseM :: Th (ListT a) -> MemoristM (ListT a)
-reverseM tl = do
-    tick
-    let rev txs ta = do
+reverseM tl = tick >> lazy (return NilT) >>= revM tl
+-- revM :: Th (ListT a) -> Th (ListT a) -> MemoristM (ListT a)
+    where
+        revM txs ta = do
             tick
             xs <- force txs
             case xs of
                 NilT -> force ta
                 ConsT tx txs' -> do
-                    ta' <- lazy (pure (ConsT tx ta))
-                    rev txs' ta'
-    tn <- lazy (pure NilT)
-    rev tl tn
+                    ta' <- lazy $ return $ ConsT tx ta
+                    revM txs' ta'
 
 -- This implementation iterates over the input list exactly once regardless of
 -- the demand on value, and hence the cost specification below.
@@ -224,12 +212,12 @@ reverseNaiveM txs = do
     tick
     xs <- force txs
     case xs of
-        NilT -> pure NilT
+        NilT -> return NilT
         ConsT tx txs' -> do
-            tr <- lazy (reverseNaiveM txs')
-            ty <- lazy (do
-                tn <- lazy (pure NilT)
-                pure (ConsT tx tn))
+            tr <- lazy $ reverseNaiveM txs'
+            ty <- lazy $ do
+                tn <- lazy $ return NilT
+                return $ ConsT tx tn
             appendM tr ty
 
 -- The naïve implementation is known to belong to O(n^2).
@@ -295,8 +283,8 @@ qcN_compareReverse n = quickCheckN n (prop_compareReverse :: [Int] -> QC.Propert
 repeatM :: Th a -> MemoristM (ListT a)
 repeatM tx = do
     tick
-    txs <- lazy (repeatM tx)
-    pure (ConsT tx txs)
+    txs <- lazy $ repeatM tx
+    return $ ConsT tx txs
 
 prop_repeatCost :: ReprDemandArb a => a -> QC.Property
 prop_repeatCost x = fromPure1 repeatM x `exactly` \_ d -> sizeD 1 d
@@ -326,10 +314,7 @@ qcN_repeatCost n = quickCheckN n (prop_repeatCost :: Int -> QC.Property)
     replicate n x  =  take n (repeat x)
 -}
 replicateM :: Th Int -> Th a -> MemoristM (ListT a)
-replicateM tn tx = do
-    tick
-    txs <- lazy (repeatM tx)
-    takeM tn txs
+replicateM tn tx = tick >> (takeM tn =<< lazy (repeatM tx))
 
 -- The specified bound is an intuitive combination of
 -- - the single tick intrinsic to replicate itself,
