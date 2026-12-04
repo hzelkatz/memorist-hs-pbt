@@ -1,6 +1,6 @@
-# Artifact: Property-based testing framework in Haskell
+# Property-based testing of lazy evaluation cost in Haskell
 
-This artifact contains a QuickCheck-based property-based testing framework implemented in Haskell for testing specifications about lazy evaluation cost of functions and programs.
+This repo contains a QuickCheck-based property-based testing framework implemented in Haskell for testing specifications about lazy evaluation cost of functions and programs.
 It also contains several case studies, such as some common first- and higher-order list functions (also including the `replicate` function that works on potentially infinite lists), the insertion sort and merge sort algorithms, the batched queue and Okasaki's banker's queue, and an infinite-list based implementation of NewtonRaphson approximation.
 
 
@@ -33,15 +33,12 @@ cabal build
 
 ## Directory Structure
 
-<!-- TODO: update accordingly -->
-
 The directory is structured as follows:
 * `Memorist/`
   * `Base/`
     * `ANT.hs` - the Memorist monad based on our variant of the Memorist Semantics that uses ancestral thunk naming (our main contribution)
     * `Core.hs` - core monadic structures underlying the Memorist monad
     * `Extension.hs` - some useful monadic combinators
-    * `Strict.hs` - a version of Memorist monad based directly on the original version of the Semantics for comparison
     * `Thunk.hs` - thunk representations and related components
   * `Data/`
     * `Interface/`
@@ -66,6 +63,6 @@ The directory is structured as follows:
 
 ## References
 
-The framework here is based on a lazy variant of the Memorist Semantics we developed in the paper this artifact accompanies.
+The framework here is based on a lazy variant of the Memorist Semantics.
 
-The Memorist Semantics is originally introduced by [Li et al. (2026)](https://doi.org/10.1007/978-3-032-22720-1_17).
+The Memorist Semantics is originally introduced in [Li et al. (2026)](https://doi.org/10.1007/978-3-032-22720-1_17).
