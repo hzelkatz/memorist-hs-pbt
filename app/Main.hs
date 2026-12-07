@@ -12,18 +12,17 @@ import Memorist.Example.Queue.Bankers
 
 main :: IO ()
 main = do
-    (success, size) <- do
+    success <- do
         args <- getArgs
         case args of
-            [n, s]    -> pure (read n, read s)
-            [n]       -> pure (read n, 1000)
-            _         -> pure (1000,   1000)
+            [n]       -> pure $ read n
+            _         -> pure 1000
     putStrLn ""
     mapM_
         (\(name,mres) -> do
             res <- mres
             putStrLn (name ++ " :\n" ++ output res))
-        (tests (buildArgs success size))
+        (tests (buildArgs success))
 
 test1 :: Testable p => Int -> Int -> p -> IO ()
 test1 maxSuccess maxSize = quickCheckWith stdArgs { maxSuccess = maxSuccess, maxSize = maxSize }
@@ -69,6 +68,5 @@ props =
     , ("banker's queue (testing on randomly generated branching traces of operations modelling persistent use), correct constant amortized cost", Prop (prop_bankersRunTraceCost :: LSTrace Int -> Property))
     ]
 
-buildArgs :: Int -> Int -> Args
-buildArgs maxSuccess maxSize =
-    stdArgs { maxSuccess = maxSuccess, maxSize = maxSize, chatty = False }
+buildArgs :: Int -> Args
+buildArgs maxSuccess = stdArgs { maxSuccess = maxSuccess, chatty = False }
