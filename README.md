@@ -31,14 +31,37 @@ cabal build
 ```
 
 
+### Running the tests
+
+After compilation, run
+```
+stack exec -- memorist
+```
+This tests all properties described in the paper, plus a few more.
+
+To change the number of tests run for each property, simply provide the number as an argument, e.g.:
+```
+stack exec -- memorist 1000
+```
+The default argument is 1000.
+
+Additional notes:
+- Property-based testing does not guarantee that a counterexample can always be found when the property does not hold.
+  So for examples specified with incorrect bounds, it is possible to have a run that passes all tests.
+  Increasing numbers of tests can often make it more likely to discover a counterexample.
+  For the examples included here, 1000 tests per property typically work well.
+- Some examples are expected to run slower than the others, since some of the functions we studied are less efficient in general.
+
+
 ## Directory Structure
 
 The directory is structured as follows:
 * `Memorist/`
   * `Base/`
-    * `ANT.hs` - the Memorist monad based on our variant of the Memorist Semantics that uses ancestral thunk naming (our main contribution)
+    * `ANT.hs` - the Memorist monad based on our variant of the Memorist Semantics that uses ancestral thunk naming (main contribution of the current paper)
     * `Core.hs` - core monadic structures underlying the Memorist monad
     * `Extension.hs` - some useful monadic combinators
+    * `Strict.hs` - the Memorist monad based on the original Memorist Semantics
     * `Thunk.hs` - thunk representations and related components
   * `Data/`
     * `Interface/`
