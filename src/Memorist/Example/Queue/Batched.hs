@@ -5,7 +5,6 @@ module Memorist.Example.Queue.Batched where
 import Memorist.Memorist as M
 import Memorist.Data.List
 import Memorist.Example.Queue.Base as Q
-import Memorist.Example.Util
 
 import Test.QuickCheck as QC
 
@@ -73,9 +72,9 @@ checkM (BatchedT [] r) = do
 checkM q = return q
 
 -- -- Correctness:
--- qcN_batchedEnqCorrect n = quickCheckN n $ \(q :: Batched Int) (x :: Int) ->
+-- qc_batchedEnqCorrect = quickCheck $ \(q :: Batched Int) (x :: Int) ->
 --     correct (fromPure2 enqueueM q x) (enqueue q x)
--- qcN_batchedDeqCorrect n = quickCheckN n $ \(q :: Batched Int) ->
+-- qc_batchedDeqCorrect = quickCheck $ \(q :: Batched Int) ->
 --     correct (fromPure1 dequeueM q) (dequeue q)
 
 -- We need a Memorist translation of reverse on the strict variant.
@@ -134,16 +133,22 @@ prop_batchedAmortized q op k =
 -- Because we ticks at every step of reverse and its auxiliary function,
 -- the reversal cost is n + 2 more specifically.
 -- The amortized cost should then be 1 + (1+2) = 4.
-qcN_batchedEnqAmortized :: Int -> IO ()
-qcN_batchedEnqAmortized n = quickCheckN n $ \q -> prop_batchedAmortized q (Enq 42 :: Op Int) 4
+prop_batchedEnqAmortized :: ReprDemandArb a => Batched a -> a -> Property
+prop_batchedEnqAmortized q x = prop_batchedAmortized q (Enq x) 4
+
+qc_batchedEnqAmortized :: IO ()
+qc_batchedEnqAmortized = quickCheck (prop_batchedEnqAmortized :: Batched Int -> Int -> Property)
 
 -- | Dequeue that does not trigger a rotation does not change potential either.
 -- Dequeue that triggers a rotation has to invoke reverse which has O(n) cost
 -- where n is the length of the rear list (more specifically n + 2),
 -- but it also decreases the potential by n.
 -- The amortized cost should at most be 1+(n+2)-n = 3.
-qcN_batchedDeqAmortized :: Int -> IO ()
-qcN_batchedDeqAmortized n = quickCheckN n $ \q -> prop_batchedAmortized q (Deq :: Op Int) 3
+prop_batchedDeqAmortized :: ReprDemandArb a => Batched a -> Property
+prop_batchedDeqAmortized q = prop_batchedAmortized q Deq 3
+
+qc_batchedDeqAmortized :: IO ()
+qc_batchedDeqAmortized = quickCheck (prop_batchedDeqAmortized :: Batched Int -> Property)
 
 
 prop_batchedRunTraceCost :: (ReprDemandArb a, LBoundDemand (Rep a), Trace t) => t a -> Property
@@ -151,14 +156,14 @@ prop_batchedRunTraceCost t =
     runTraceFromPure (Q.empty :: Batched a) t `upperboundWith` minDemand $ \_ _ -> 4 * traceSize t
 
 -- This should hold: it is a nonbranching sequence of operators (i.e. no persistent usage).
-qcN_batchedRunSeqCost :: Int -> IO ()
-qcN_batchedRunSeqCost n = quickCheckN n (prop_batchedRunTraceCost :: SeqTrace Int -> Property)
+qc_batchedRunSeqCost :: IO ()
+qc_batchedRunSeqCost = quickCheck (prop_batchedRunTraceCost :: SeqTrace Int -> Property)
 
 -- In principle this does not hold. This trace generator tends to work better with
 -- finding counterexamples for batched queue.
-qcN_batchedRunLSTraceCost :: Int -> IO ()
-qcN_batchedRunLSTraceCost n = quickCheckN n (prop_batchedRunTraceCost :: LSTrace Int -> Property)
+qc_batchedRunLSTraceCost :: IO ()
+qc_batchedRunLSTraceCost = quickCheck (prop_batchedRunTraceCost :: LSTrace Int -> Property)
 
 -- This trace generator seems less effective in finding counterexamples.
-qcN_batchedRunRanTraceCost :: Int -> IO ()
-qcN_batchedRunRanTraceCost n = quickCheckN n (prop_batchedRunTraceCost :: RanTrace Int -> Property)
+qc_batchedRunRanTraceCost :: IO ()
+qc_batchedRunRanTraceCost = quickCheck (prop_batchedRunTraceCost :: RanTrace Int -> Property)

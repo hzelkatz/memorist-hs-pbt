@@ -1,6 +1,6 @@
-# Artifact: Property-based testing framework in Haskell
+# Property-based testing of lazy evaluation cost in Haskell
 
-This artifact contains a QuickCheck-based property-based testing framework implemented in Haskell for testing specifications about lazy evaluation cost of functions and programs.
+This repo contains a QuickCheck-based property-based testing framework implemented in Haskell for testing specifications about lazy evaluation cost of functions and programs.
 It also contains several case studies, such as some common first- and higher-order list functions (also including the `replicate` function that works on potentially infinite lists), the insertion sort and merge sort algorithms, the batched queue and Okasaki's banker's queue, and an infinite-list based implementation of NewtonRaphson approximation.
 
 
@@ -31,17 +31,37 @@ cabal build
 ```
 
 
-## Directory Structure
+### Running the tests
 
-<!-- TODO: update accordingly -->
+After compilation, run
+```
+stack exec -- memorist
+```
+This tests all properties described in the paper, plus a few more.
+
+To change the number of tests run for each property, simply provide the number as an argument, e.g.:
+```
+stack exec -- memorist 1000
+```
+The default argument is 1000.
+
+Additional notes:
+- Property-based testing does not guarantee that a counterexample can always be found when the property does not hold.
+  So for examples specified with incorrect bounds, it is possible to have a run that passes all tests.
+  Increasing numbers of tests can often make it more likely to discover a counterexample.
+  For the examples included here, 1000 tests per property typically work well.
+- Some examples are expected to run slower than the others, since some of the functions we studied are less efficient in general.
+
+
+## Directory Structure
 
 The directory is structured as follows:
 * `Memorist/`
   * `Base/`
-    * `ANT.hs` - the Memorist monad based on our variant of the Memorist Semantics that uses ancestral thunk naming (our main contribution)
+    * `ANT.hs` - the Memorist monad based on our variant of the Memorist Semantics that uses ancestral thunk naming (main contribution of the current paper)
     * `Core.hs` - core monadic structures underlying the Memorist monad
     * `Extension.hs` - some useful monadic combinators
-    * `Strict.hs` - a version of Memorist monad based directly on the original version of the Semantics for comparison
+    * `Strict.hs` - the Memorist monad based on the original Memorist Semantics
     * `Thunk.hs` - thunk representations and related components
   * `Data/`
     * `Interface/`
@@ -66,6 +86,6 @@ The directory is structured as follows:
 
 ## References
 
-The framework here is based on a lazy variant of the Memorist Semantics we developed in the paper this artifact accompanies.
+The framework here is based on a lazy variant of the Memorist Semantics.
 
-The Memorist Semantics is originally introduced by [Li et al. (2026)](https://doi.org/10.1007/978-3-032-22720-1_17).
+The Memorist Semantics is originally introduced in [Li et al. (2026)](https://doi.org/10.1007/978-3-032-22720-1_17).

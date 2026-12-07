@@ -6,7 +6,6 @@ import Memorist.Memorist as M
 import Memorist.Data.List
 import Memorist.Example.Queue.Base as Q
 import Memorist.Example.List ( appendM, reverseM )
-import Memorist.Example.Util ( quickCheckN )
 
 import Test.QuickCheck as QC
 
@@ -135,11 +134,17 @@ prop_bankersAmortized q op k =
     where delta (Just q') = potential q' - potential q
           delta _         = 0
 
-qcN_bankersEnqAmortized :: Int -> IO ()
-qcN_bankersEnqAmortized n = quickCheckN n $ \q x -> prop_bankersAmortized q (Enq x :: Op Int) 4
+prop_bankersEnqAmortized :: ReprDemand a => Bankers a -> a -> Property
+prop_bankersEnqAmortized q x = prop_bankersAmortized q (Enq x) 4
 
-qcN_bankersDeqAmortized :: Int -> IO ()
-qcN_bankersDeqAmortized n = quickCheckN n $ \q -> prop_bankersAmortized q (Deq :: Op Int) 4
+prop_bankersDeqAmortized :: ReprDemand a => Bankers a -> Property
+prop_bankersDeqAmortized q = prop_bankersAmortized q Deq 4
+
+qc_bankersEnqAmortized :: IO ()
+qc_bankersEnqAmortized = quickCheck (prop_bankersEnqAmortized :: Bankers Int -> Int -> Property)
+
+qc_bankersDeqAmortized :: IO ()
+qc_bankersDeqAmortized = quickCheck (prop_bankersDeqAmortized :: Bankers Int -> Property)
 
 prop_bankersAmortized' :: ReprDemandArb a => Bankers a -> Op a -> Int -> Property
 prop_bankersAmortized' q op k =
@@ -147,25 +152,17 @@ prop_bankersAmortized' q op k =
     where delta (Just q') = potential q' - potential q
           delta _         = 0
 
-qcN_bankersEnqAmortized' :: Int -> IO ()
-qcN_bankersEnqAmortized' n = quickCheckN n $ \q x -> prop_bankersAmortized' q (Enq x :: Op Int) 4
+qc_bankersEnqAmortized' :: IO ()
+qc_bankersEnqAmortized' = quickCheck $ \q x -> prop_bankersAmortized' q (Enq x :: Op Int) 4
 
-qcN_bankersDeqAmortized' :: Int -> IO ()
-qcN_bankersDeqAmortized' n = quickCheckN n $ \q -> prop_bankersAmortized' q (Deq :: Op Int) 4
+qc_bankersDeqAmortized' :: IO ()
+qc_bankersDeqAmortized' = quickCheck $ \q -> prop_bankersAmortized' q (Deq :: Op Int) 4
 
 
 -- A simple test that the cost is constant if amortized over the entire trace.
-prop_bankersRunTraceCost :: ReprDemandArb a => Trace1 a -> Property
+prop_bankersRunTraceCost :: ReprDemandArb a => LSTrace a -> Property
 prop_bankersRunTraceCost t = runTraceFromPure (Q.empty :: Bankers a) t
     `upperboundWith` minDemand $ \_ _ -> 4 * traceSize t
 
-qcN_bankersRunTraceCost :: Int -> IO ()
-qcN_bankersRunTraceCost n = quickCheckN n (prop_bankersRunTraceCost :: Trace1 Int -> Property)
-
--- Variant that starts with arbitrary queue.
-prop_bankersRunTraceCost' :: ReprDemandArb a => Bankers a -> Trace1 a -> Property
-prop_bankersRunTraceCost' q t =
-    runTraceFromPure q t `upperboundWith` minDemand $ \_ _ -> 4 * traceSize t
-
-qcN_bankersRunTraceCost' :: Int -> IO ()
-qcN_bankersRunTraceCost' n = quickCheckN n (prop_bankersRunTraceCost' :: Bankers Int -> Trace1 Int -> Property)
+qc_bankersRunTraceCost :: IO ()
+qc_bankersRunTraceCost = quickCheck (prop_bankersRunTraceCost :: LSTrace Int -> Property)

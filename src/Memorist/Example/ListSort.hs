@@ -2,8 +2,7 @@ module Memorist.Example.ListSort where
 
 import Memorist.Memorist as M
 import Memorist.Data.List
-import Memorist.Example.Util
-import Test.QuickCheck as QC ( Property, SortedList (..), noShrinking )
+import Test.QuickCheck as QC ( Property, quickCheck, SortedList (..), noShrinking )
 
 -- insertion sort
 
@@ -17,16 +16,16 @@ insert x []         = [x]
 insert x ys@(y:ys') = if x <= y then x:ys else y : insert x ys'
 -}
 
--- qcN_insertionSortCorrect n = quickCheckN n $ \(xs :: [Int]) ->
+-- qc_insertionSortCorrect = quickCheck $ \(xs :: [Int]) ->
 --     correct (fromPure1 insertionSortM xs) (insertionSort xs)
 
 insertionSortM :: Ord a => Th (ListT a) -> MemoristM (ListT a)
 insertionSortM txs = do
     xs <- force txs
     case xs of
-        NilT -> pure NilT
+        NilT -> return NilT
         ConsT tx txs' -> do
-            tys <- lazy (insertionSortM txs')
+            tys <- lazy $ insertionSortM txs'
             insertM tx tys
 
 insertM :: Ord a => Th a -> Th (ListT a) -> MemoristM (ListT a)
@@ -34,45 +33,56 @@ insertM tx tys = do
     ys <- force tys
     case ys of
         NilT -> do
-            tnil <- lazy (pure NilT)
-            pure (ConsT tx tnil)
+            tnil <- lazy $ return NilT
+            return $ ConsT tx tnil
         ConsT ty tys' -> do
             x <- force tx
             y <- force ty
             tick    -- count the number of comparisons made
-            if x <= y then pure (ConsT tx tys)
+            if x <= y then return $ ConsT tx tys
             else do
-                tzs <- lazy (insertM tx tys')
-                pure (ConsT ty tzs)
+                tzs <- lazy $ insertM tx tys'
+                return $ ConsT ty tzs
 
+prop_insertUBound :: (ReprDemandArb a, Ord (Rep a)) => a -> [a] -> Property
+prop_insertUBound x xs = fromPure2 insertM x xs `upperboundby` \_ d -> sizeD 0 d
 
-qcN_insertUBound :: Int -> IO ()
-qcN_insertUBound n = quickCheckN n $ \(x::Int) (xs::[Int]) ->
-    fromPure2 insertM x xs `upperboundby` \_ d -> sizeD 0 d
+qc_insertUBound :: IO ()
+qc_insertUBound = quickCheck (prop_insertUBound :: Int -> [Int] -> Property)
 
 -- Worst case performance of insertion sort is *not* in O(n log n).
-qcN_insertionSortBoundWrong :: Int -> IO ()
-qcN_insertionSortBoundWrong k = quickCheckN k $ \(xs :: [Int]) ->
+prop_insertionSortBoundWrong :: (ReprDemandArb a, Ord (Rep a)) => [a] -> Property
+prop_insertionSortBoundWrong xs =
     fromPure1 insertionSortM xs `upperboundby`
         \_ _ -> let n = fromIntegral (length xs) in 1 + n * logBase 2 (max 1 n) :: Double
 
-qcN_insertionSortBoundWrong' :: Int -> IO ()
-qcN_insertionSortBoundWrong' k = quickCheckN k $ noShrinking $ \(xs :: [Int]) ->
-    fromPure1 insertionSortM xs `upperboundby`
-        \_ _ -> let n = fromIntegral (length xs) in 1 + n * logBase 2 (max 1 n) :: Double
+qc_insertionSortBoundWrong :: IO ()
+qc_insertionSortBoundWrong = quickCheck (prop_insertionSortBoundWrong :: [Int] -> Property)
 
-qcN_insertionSortBoundWrong'' :: Int -> IO ()
-qcN_insertionSortBoundWrong'' k = quickCheckN k $ noShrinking $ \(xs :: [Int]) ->
+-- If we disable shrinking, we can get some more examples.
+prop_insertionSortBoundWrong' :: Property
+prop_insertionSortBoundWrong' = noShrinking (prop_insertionSortBoundWrong :: [Int] -> Property)
+
+qc_insertionSortBoundWrong' :: IO ()
+qc_insertionSortBoundWrong' = quickCheck prop_insertionSortBoundWrong'
+
+{-
+prop_insertionSortBoundWrong'' :: Property
+prop_insertionSortBoundWrong'' = noShrinking $ \(xs :: [Int]) ->
     fromPure1 insertionSortM xs `upperboundWith` fullDemand $
         \_ _ -> let n = fromIntegral (length xs) in 1 + n * logBase 2 (max 1 n) :: Double
+-}
 
 -- We can give, e.g., the following upper bound on the computation cost in the worst case.
 -- This bound is not the tightest possible but intuitive enough.
 -- This follows our understanding of the algorithm: its worst-case
 -- performance is in O(n^2) where n is the length of the list.
-qcN_insertionSortBound :: Int -> IO ()
-qcN_insertionSortBound n = quickCheckN n $ \(xs::[Int]) ->
+prop_insertionSortBound :: (ReprDemandArb a, Ord (Rep a)) => [a] -> Property
+prop_insertionSortBound xs =
     fromPure1 insertionSortM xs `upperboundby` \_ d -> sizeD 0 d * length xs
+
+qc_insertionSortBound :: IO ()
+qc_insertionSortBound = quickCheck (prop_insertionSortBound :: [Int] -> Property)
 
 -- In fact, for insertion sort, the best case should exactly be when the input
 -- list is already sorted. That is, when the input list is sorted, its cost should
@@ -80,25 +90,35 @@ qcN_insertionSortBound n = quickCheckN n $ \(xs::[Int]) ->
 -- 
 -- There are various ways to include the sortedness in the statement.
 -- Here we use the SortedList provided by QuickCheck library.
-qcN_insertionSortSortedCost :: Int -> IO ()
-qcN_insertionSortSortedCost n = quickCheckN n $ \(xs :: SortedList Int) ->
-    let sorted = getSorted xs in
-    fromPure1 insertionSortM sorted `exactly` \_ _ -> max 0 (length sorted - 1)
-
-qcN_insertionSortSortedCost' :: Int -> IO ()
-qcN_insertionSortSortedCost' n = quickCheckN n $ \(xs :: SortedList Int) ->
+prop_insertionSortSortedBound :: (ReprDemandArb a, Ord (Rep a)) => SortedList a -> Property
+prop_insertionSortSortedBound xs =
     let sorted = getSorted xs in
     fromPure1 insertionSortM sorted `upperboundby` \_ _ -> length sorted
 
+qc_insertionSortSortedBound :: IO ()
+qc_insertionSortSortedBound = quickCheck (prop_insertionSortSortedBound :: SortedList Int -> Property)
+
+{-
+qc_insertionSortSortedCost :: Int -> IO ()
+qc_insertionSortSortedCost = quickCheck $ \(xs :: SortedList Int) ->
+    let sorted = getSorted xs in
+    fromPure1 insertionSortM sorted `exactly` \_ _ -> max 0 (length sorted - 1)
+-}
+
+{-
 -- But it cannot do better (fewer comparisons than number of elements in the list)
 -- for already-sorted list with less demand on the final result.
 -- The test below will likely provide an example illustrating this.
 -- This is intuitive, since we still have to check every element in the list once
 -- even if we are only need just the head from the sorted list.
-qcN_insertionSortSortedCostWrong :: Int -> IO ()
-qcN_insertionSortSortedCostWrong n = quickCheckN n $ \(xs :: SortedList Int) ->
+prop_insertionSortSortedCostWrong :: (ReprDemandArb a, Ord (Rep a)) => SortedList a -> Property
+prop_insertionSortSortedCostWrong xs =
     let sorted = getSorted xs in
     fromPure1 insertionSortM sorted `upperboundby` \_ d -> sizeD 0 d
+
+qc_insertionSortSortedCostWrong :: IO ()
+qc_insertionSortSortedCostWrong = quickCheck (prop_insertionSortSortedCostWrong :: SortedList Int -> Property)
+-}
 
 -- -----------------------------------------------------------------------------
 
@@ -133,42 +153,34 @@ split (x:xs) = [x] : split xs
 --     correct (fromPure1 mergesortM xs) (mergesort xs)
 
 mergesortM :: Ord a => Th (ListT a) -> MemoristM (ListT a)
-mergesortM txs = do
-    t <- lazy (splitM txs)
-    mergeallM t
-{-
-The above is produced by the automated translator after prettifying and removing tick.
-We can have a more concise version as below which resembles the source definition even more:
-
-    mergesortM txs = mergeallM =<< lazy (splitM txs)
--}
+mergesortM txs = mergeallM =<< lazy (splitM txs)
 
 mergeallM :: Ord a => Th (ListT (ListT a)) -> MemoristM (ListT a)
 mergeallM txss = do
     xss <- force txss
     case xss of
-        NilT -> pure NilT
+        NilT -> return NilT
         ConsT tys tyss -> do
             yss <- force tyss
             case yss of
                 NilT -> force tys
                 _ -> do
-                    tzss <- lazy (mergepairsM txss)
+                    tzss <- lazy $ mergepairsM txss
                     mergeallM tzss
 
 mergepairsM :: Ord a => Th (ListT (ListT a)) -> MemoristM (ListT (ListT a))
 mergepairsM txss = do
     xss <- force txss
     case xss of
-        NilT -> pure NilT
+        NilT -> return NilT
         ConsT tys tyss -> do
             yss <- force tyss
             case yss of
-                NilT -> pure xss
+                NilT -> return xss
                 ConsT tys' tyss' -> do
-                    tzs <- lazy (mergeM tys tys')
-                    tzss <- lazy (mergepairsM tyss')
-                    pure (ConsT tzs tzss)
+                    tzs <- lazy $ mergeM tys tys'
+                    tzss <- lazy $ mergepairsM tyss'
+                    return $ ConsT tzs tzss
 
 mergeM :: Ord a => Th (ListT a) -> Th (ListT a) -> MemoristM (ListT a)
 mergeM txs tys = do
@@ -178,65 +190,29 @@ mergeM txs tys = do
         ConsT tx txs' -> do
             ys <- force tys
             case ys of
-                NilT -> pure xs
+                NilT -> return xs
                 ConsT ty tys' -> do
                     x <- force tx
                     y <- force ty
                     tick    -- tick here to count the comparisons made
                     if x <= y then do
                         tzs <- lazy $ mergeM txs' tys
-                        pure $ ConsT tx tzs
+                        return $ ConsT tx tzs
                     else do
                         tzs <- lazy $ mergeM txs tys'
-                        pure $ ConsT ty tzs
-{-
--- For `mergeM`, we have used a manually restructured version to reduce overhead
--- of repeated forcing (which does not otherwise alter the cost derivation since
--- repeatedly forcing the same thunk does not incur duplicated usage and cost in
--- the our framework).
--- The translator actually produces the following (after prettifying and moving the tick).
--- The more complicated structure is due to how the translator process pattern-matching
--- in this specific case. We belive this should be further optimizable.
-
-mergeM txs tys = do
-    xs <- force txs
-    case xs of
-        NilT -> force tys
-        _ -> do
-            ys <- force tys
-            case ys of
-                NilT -> force txs
-                _ -> do
-                    xs <- force txs
-                    case xs of
-                        ConsT tx txs' -> do
-                            ys <- force tys
-                            case ys of
-                                ConsT ty tys' -> do
-                                    x <- force tx
-                                    y <- force ty
-                                    tick    -- manually insert tick
-                                    if x <= y then do
-                                        tzs <- lazy (mergeM txs' tys)
-                                        pure (ConsT tx tzs)
-                                    else do
-                                        tzs <- lazy (mergeM txs tys')
-                                        pure (ConsT ty tzs)
-                                _ -> error "source pattern match failure"
-                        _ -> error "source pattern match failure"
--}
+                        return $ ConsT ty tzs
 
 splitM :: Th (ListT a) -> MemoristM (ListT (ListT a))
 splitM txs = do
     xs <- force txs
     case xs of
-        NilT -> pure NilT
+        NilT -> return NilT
         ConsT ty tys -> do
-            tz <- lazy (do
-                tn <- lazy (pure NilT)
-                pure (ConsT ty tn))
-            tzs <- lazy (splitM tys)
-            pure (ConsT tz tzs)
+            tz <- lazy $ do
+                tn <- lazy $ return NilT
+                return $ ConsT ty tn
+            tzs <- lazy $ splitM tys
+            return $ ConsT tz tzs
 
 -- We need to specify the bound on concrete cost, which is different from
 -- what it appears in specifications using complexity class.
@@ -244,22 +220,30 @@ splitM txs = do
 -- But in general, we might not be able to easily determine a concrete bound
 -- for a function supposed to be in O(n log n) (although this is also true for
 -- any complexity class).
-prop_mergesortUBound :: [Int] -> Property
+prop_mergesortUBound :: (ReprDemandArb a, Ord (Rep a)) => [a] -> Property
 prop_mergesortUBound xs = fromPure1 mergesortM xs `upperboundby`
     \_ _ -> n * logBase 2 (max 1 n)
     where n = fromIntegral (length xs) :: Double
 
-qcN_mergesortUBound :: Int -> IO ()
-qcN_mergesortUBound n = quickCheckN n prop_mergesortUBound
+qc_mergesortUBound :: IO ()
+qc_mergesortUBound = quickCheck (prop_mergesortUBound :: [Int] -> Property)
 
 -- If we want to consider demand...
-qcN_mergesortUBound' :: Int -> IO ()
-qcN_mergesortUBound' k = quickCheckN k $ \(xs :: [Int]) ->
+prop_mergesortUBoundD :: (ReprDemandArb a, Ord (Rep a)) => [a] -> Property
+prop_mergesortUBoundD xs =
     let n = fromIntegral (length xs) :: Double in
     fromPure1 mergesortM xs `upperboundby`
         \_ d -> n * logBase 2 (max 1 (fromIntegral (sizeD 0 d + 1)))
 
-qcN_mergesortSortedWrong :: Int -> IO ()
-qcN_mergesortSortedWrong n = quickCheckN n $ \(xs :: SortedList Int) ->
+qc_mergesortUBoundD :: IO ()
+qc_mergesortUBoundD = quickCheck (prop_mergesortUBoundD :: [Int] -> Property)
+
+-- Meanwhile, unlike insertion sort, mergesort does not enjoy the linear time
+-- performance when provided an already sorted input.
+prop_mergesortSortedWrong :: (ReprDemandArb a, Ord (Rep a)) => SortedList a -> Property
+prop_mergesortSortedWrong xs =
     let sorted = getSorted xs in
     fromPure1 mergesortM sorted `upperboundby` \_ _ -> length sorted
+
+qc_mergesortSortedWrong :: IO ()
+qc_mergesortSortedWrong = quickCheck (prop_mergesortSortedWrong :: SortedList Int -> Property)

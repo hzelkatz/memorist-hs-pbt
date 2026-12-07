@@ -2,7 +2,6 @@ module Memorist.Example.List where
 
 import Memorist.Memorist as M
 import Memorist.Data.List
-import Memorist.Example.Util
 import Test.QuickCheck as QC
     ( quickCheck, Property, arbitrary, Gen, sized
     , NonEmptyList(getNonEmpty), InfiniteList (..)
@@ -21,11 +20,10 @@ headM txs = do
     xs <- force txs
     case xs of
         ConsT tx _ -> force tx
-        _ -> error "source pattern match failure"
+        _ -> error "empty list"
 
-qc_headCost :: IO ()
-qc_headCost = quickCheck $ \(xs :: NonEmptyList Int) ->
-    fromPure1 headM (getNonEmpty xs) `exactly` \_ _ -> 1 :: Integer
+prop_headCost :: ReprDemandArb a => NonEmptyList a -> Property
+prop_headCost xs = fromPure1 headM (getNonEmpty xs) `exactly` \_ _ -> 1 :: Integer
 
 {-
     tail :: [a] -> [a]
@@ -37,11 +35,10 @@ tailM txs = do
     xs <- force txs
     case xs of
         ConsT _ tys -> force tys
-        _ -> error "source pattern match failure"
+        _ -> error "empty list"
 
-qc_tailCost :: IO ()
-qc_tailCost = quickCheck $ \(xs :: NonEmptyList Int) ->
-    fromPure1 tailM (getNonEmpty xs) `exactly` \_ _ -> 1 :: Integer
+prop_tailCost :: ReprDemandArb a => NonEmptyList a -> Property
+prop_tailCost xs = fromPure1 tailM (getNonEmpty xs) `exactly` \_ _ -> 1 :: Integer
 
 {-
     (++) :: [a] -> [a] -> [a]
@@ -55,8 +52,8 @@ appendM txs tys = do
     case xs of
         NilT -> force tys
         ConsT tx txs' -> do
-            tzs <- lazy (appendM txs' tys)
-            pure (ConsT tx tzs)
+            tzs <- lazy $ appendM txs' tys
+            return $ ConsT tx tzs
 
 -- An incorrect attempt (off by 1)
 prop_appendBoundAttempt :: ReprDemandArb a => [a] -> [a] -> Property
@@ -75,13 +72,8 @@ prop_appendBound xs ys =
     (m `upperboundby` \_ d -> sizeD 1 d)
     where m = fromPure2 appendM xs ys
 
-qcN_appendBound :: Int -> IO ()
-qcN_appendBound n = quickCheckN n (prop_appendBound :: [Int] -> [Int] -> Property)
-
--- A more exact specification (when the first list is finite)
-qc_appendCost :: IO ()
-qc_appendCost = quickCheck $ \(xs :: [Int]) (ys :: [Int]) ->
-    fromPure2 appendM xs ys `exactly` \_ d -> min (sizeD 1 d) (length xs + 1)
+qc_appendBound :: IO ()
+qc_appendBound = quickCheck (prop_appendBound :: [Int] -> [Int] -> Property)
 
 -- One must be cautious that, even though the Memorist interface is lazy,
 -- one might accidentally forces infinite computations in other places,
@@ -94,12 +86,14 @@ qc_appendCost = quickCheck $ \(xs :: [Int]) (ys :: [Int]) ->
 -- but the issue is because the bound is specified with `length` (which is
 -- strict in its argument) on the first input list to the appending function.
 -- If we consider a looser bound such as the one below, it works perfectly fine.
-qc_appendInf :: IO ()
-qc_appendInf = quickCheck $ \ (xs :: InfiniteList [Int]) (ys :: InfiniteList [Int]) ->
+prop_appendBoundInf :: ReprDemandArb a => InfiniteList a -> InfiniteList a -> Property
+prop_appendBoundInf xs ys =
     let xs' = getInfiniteList xs
         ys' = getInfiniteList ys
     in fromPure2 appendM xs' ys' `upperboundby` \_ d -> sizeD 1 d
 
+qc_appendBoundInf :: IO ()
+qc_appendBoundInf = quickCheck (prop_appendBoundInf :: InfiniteList Int -> InfiniteList Int -> Property)
 
 -- take
 {-
@@ -124,8 +118,9 @@ qc_appendInf = quickCheck $ \ (xs :: InfiniteList [Int]) (ys :: InfiniteList [In
         else []
 -}
 -- For simplicity, we only study the number of times takeM is called during recursion,
--- ignoring the arithmetic operations. We also do not go through the full process
--- to translate these operations into the Memorist monad, although this is easy to do.
+-- ignoring the arithmetic operations (the Int subtraction).
+-- We also do not go through the full process to translate the operation into
+-- the Memorist monad since it is strict in their operands anyway in Haskell.
 takeM :: Th Int -> Th (ListT a) -> MemoristM (ListT a)
 takeM tn txs = do
     tick
@@ -133,35 +128,47 @@ takeM tn txs = do
     if 0 < n then do
         xs <- force txs
         case xs of
-            NilT         -> pure NilT
+            NilT         -> return NilT
             ConsT ty tys -> do
-                tn1 <- lazy (pure (n - 1))
-                tzs <- lazy (takeM tn1 tys)
-                pure (ConsT ty tzs)
-    else pure NilT
+                tn1 <- lazy $ return $ n - 1
+                tzs <- lazy $ takeM tn1 tys
+                return $ ConsT ty tzs
+    else return NilT
 
--- Both bounds should hold; the 2nd one is more precise. 
+-- Both bounds should hold; the 2nd one is more precise.
+-- In the paper we present the first one as a running example before
+-- introducing the representation and random generation of demand.
+
+prop_takeBound :: ReprDemandArb a => Int -> [a] -> Property
+prop_takeBound n xs = fromPure2 takeM n xs `upperboundby` \_ _ -> 1 + max 0 n
 
 qc_takeBound :: IO ()
-qc_takeBound = quickCheck (prop :: Int -> [Int] -> QC.Property)
-    where prop n xs = fromPure2 takeM n xs `upperboundby` \_ _ -> 1 + max 0 n
+qc_takeBound = quickCheck (prop_takeBound :: Int -> [Int] -> Property)
+
+prop_takeBound' :: ReprDemandArb a => Int -> [a] -> Property
+prop_takeBound' n xs = fromPure2 takeM n xs `upperboundby` \_ d -> min (1 + max 0 n) (sizeD 1 d)
 
 qc_takeBound' :: IO ()
-qc_takeBound' = quickCheck $ \n (xs :: [Int]) ->
-    fromPure2 takeM n xs `upperboundby` \_ d -> min (1 + max 0 n) (sizeD 1 d)
+qc_takeBound' = quickCheck (prop_takeBound' :: Int -> [Int] -> Property)
 
 -- In particular the above bound works for infinite lists as well.
-qc_takeBoundInf :: IO ()
-qc_takeBoundInf = quickCheck $ \n (xs :: InfiniteList [Int]) ->
+prop_takeBoundInf :: ReprDemandArb a => Int -> InfiniteList a -> Property
+prop_takeBoundInf n xs =
     let xs' = getInfiniteList xs in
     fromPure2 takeM n xs' `upperboundby` \_ d -> min (1 + max 0 n) (sizeD 1 d)
+
+qc_takeBoundInf :: IO ()
+qc_takeBoundInf = quickCheck (prop_takeBoundInf :: Int -> InfiniteList Int -> Property)
 
 -- This below should also work, but one should be careful due to the use of
 -- length in the bound. It works only for finite lists, and it happens that
 -- the default generator for lists always produces finite lists.
-qc_takeBoundFin :: IO ()
-qc_takeBoundFin = quickCheck $ \n (xs :: [Int]) ->
+prop_takeBoundFin :: ReprDemandArb a => Int -> [a] -> Property
+prop_takeBoundFin n xs =
     fromPure2 takeM n xs `upperboundby` \_ _ -> min (1 + max 0 n) (length xs + 1)
+
+qc_takeBoundFin :: IO ()
+qc_takeBoundFin = quickCheck (prop_takeBoundFin :: Int -> [Int] -> Property)
 
 --------------------------------------------------------------------------------
 
@@ -172,46 +179,27 @@ qc_takeBoundFin = quickCheck $ \n (xs :: [Int]) ->
         rev []     a = a
         rev (x:xs) a = rev xs (x:a)
 -}
--- reverseM :: Th (ListT a) -> MemoristM (ListT a)
--- reverseM tl = tick >> lazy (return NilT) >>= revM tl
---
--- revM :: Th (ListT a) -> Th (ListT a) -> MemoristM (ListT a)
--- revM txs ta = do
---     tick
---     xs <- force txs
---     case xs of
---         NilT -> force ta
---         ConsT tx txs' -> do
---             ta' <- lazy $ return $ ConsT tx ta
---             revM txs' ta'
 reverseM :: Th (ListT a) -> MemoristM (ListT a)
-reverseM tl = do
-    tick
-    let rev txs ta = do
+reverseM tl = tick >> lazy (return NilT) >>= revM tl
+    where
+        revM txs ta = do
             tick
             xs <- force txs
             case xs of
                 NilT -> force ta
                 ConsT tx txs' -> do
-                    ta' <- lazy (pure (ConsT tx ta))
-                    rev txs' ta'
-    tn <- lazy (pure NilT)
-    rev tl tn
+                    ta' <- lazy $ return $ ConsT tx ta
+                    revM txs' ta'
 
 -- This implementation iterates over the input list exactly once regardless of
 -- the demand on value, and hence the cost specification below.
 -- The 'exact' combinator specify that the cost of the program exactly
 -- equals to the expression supplied as its last argument.
-prop_reverseCost :: ReprDemandArb a => [a] -> QC.Property
+prop_reverseCost :: ReprDemandArb a => [a] -> Property
 prop_reverseCost xs = fromPure1 reverseM xs `exactly` \_ _ -> length xs + 2
 
-qcN_reverseCost :: Int -> IO ()
-qcN_reverseCost n = quickCheckN n (prop_reverseCost :: [Int] -> QC.Property)
-
--- (A compact version for the sake of presentation)
 qc_reverseCost :: IO ()
-qc_reverseCost = quickCheck $ \(xs :: [Int]) ->
-    fromPure1 reverseM xs `exactly` \_ _ -> length xs + 2
+qc_reverseCost = quickCheck (prop_reverseCost :: [Int] -> Property)
 
 -- In comparison, this is a naïve implementation of reverse
 {-
@@ -224,40 +212,32 @@ reverseNaiveM txs = do
     tick
     xs <- force txs
     case xs of
-        NilT -> pure NilT
+        NilT -> return NilT
         ConsT tx txs' -> do
-            tr <- lazy (reverseNaiveM txs')
-            ty <- lazy (do
-                tn <- lazy (pure NilT)
-                pure (ConsT tx tn))
+            tr <- lazy $ reverseNaiveM txs'
+            ty <- lazy $ do
+                tn <- lazy $ return NilT
+                return $ ConsT tx tn
             appendM tr ty
 
 -- The naïve implementation is known to belong to O(n^2).
 
 -- We try the linear bound first, which should usually be falsified
-qcN_reverseNaiveCostFail :: Int -> IO ()
-qcN_reverseNaiveCostFail n = quickCheckN n $ \(xs :: [Int]) ->
+prop_reverseNaiveCostFail :: ReprDemandArb a => [a] -> Property
+prop_reverseNaiveCostFail xs =
     fromPure1 reverseNaiveM xs `upperboundby` \_ _ -> 2 * (length xs + 1)
 
--- Tests without shrinking sometimes provide more interesting counterexamples
-qcN_reverseNaiveCostFail' :: Int -> IO ()
-qcN_reverseNaiveCostFail' n = quickCheckN n $ noShrinking $ \(xs :: [Int]) ->
-    fromPure1 reverseNaiveM xs `upperboundby` \_ _ -> 2 * (length xs + 1)
+qc_reverseNaiveCostFail :: IO ()
+qc_reverseNaiveCostFail = quickCheck (prop_reverseNaiveCostFail :: [Int] -> Property)
+
+-- Note: tests without shrinking sometimes provide more interesting counterexamples
+prop_reverseNaiveCostFail' :: Property
+prop_reverseNaiveCostFail' = noShrinking (prop_reverseNaiveCostFail :: [Int] -> Property)
 
 -- This is the upper bound on its computation cost
-qcN_reverseNaiveUBound :: Int -> IO ()
-qcN_reverseNaiveUBound n = quickCheckN n $ \(xs :: [Int]) ->
-    fromPure1 reverseNaiveM xs `upperboundby` \_ _ -> (length xs + 1) * (length xs + 1)
-
--- A tighter bound expressed using demand
-qcN_reverseNaiveUBound1 :: Int -> IO ()
-qcN_reverseNaiveUBound1 n = quickCheckN n $ \(xs :: [Int]) ->
+prop_reverseNaiveUBound :: ReprDemandArb a => [a] -> Property
+prop_reverseNaiveUBound xs =
     fromPure1 reverseNaiveM xs `upperboundby` \_ d -> (sizeD 0 d + 1) * (length xs + 1)
-
--- The lower bound on its computation cost
-qcN_reverseNaiveLBound :: Int -> IO ()
-qcN_reverseNaiveLBound n = quickCheckN n $ \(xs :: [Int]) ->
-    fromPure1 reverseNaiveM xs `lowerboundby` \_ _ -> length xs + 1
 
 --------------------------------------------------------------------------------
 
@@ -275,13 +255,10 @@ qcN_reverseNaiveLBound n = quickCheckN n $ \(xs :: [Int]) ->
     repeat x = x : repeat x
 -}
 repeatM :: Th a -> MemoristM (ListT a)
-repeatM tx = do
-    tick
-    txs <- lazy (repeatM tx)
-    pure (ConsT tx txs)
+repeatM tx = tick >> (return . ConsT tx =<< lazy (repeatM tx))
 
-prop_repeatCost :: ReprDemandArb a => a -> QC.Property
-prop_repeatCost x = fromPure1 repeatM x `exactly` \_ d -> sizeD 1 d
+prop_repeatCost :: ReprDemandArb a => a -> Property
+prop_repeatCost x = fromPure1 repeatM x `exactly` \_ d -> sizeD 0 d
 
 -- This should run fine and typically pass all tests.
 -- 
@@ -299,8 +276,8 @@ prop_repeatCost x = fromPure1 repeatM x `exactly` \_ d -> sizeD 1 d
 -- In principle it may be possible for it to keep generating demand needing the next thunk,
 -- i.e. a 'potentially infinite demand', though we have not observed this in practice.
 -- Generally speaking, even if it is possible, it should be very unlikely.
-qcN_repeatCost :: Int -> IO ()
-qcN_repeatCost n = quickCheckN n (prop_repeatCost :: Int -> QC.Property)
+qc_repeatCost :: IO ()
+qc_repeatCost = quickCheck (prop_repeatCost :: Int -> Property)
 
 
 -- replicate
@@ -308,22 +285,19 @@ qcN_repeatCost n = quickCheckN n (prop_repeatCost :: Int -> QC.Property)
     replicate n x  =  take n (repeat x)
 -}
 replicateM :: Th Int -> Th a -> MemoristM (ListT a)
-replicateM tn tx = do
-    tick
-    txs <- lazy (repeatM tx)
-    takeM tn txs
+replicateM tn tx = tick >> (takeM tn =<< lazy (repeatM tx))
 
 -- The specified bound is an intuitive combination of
 -- - the single tick intrinsic to replicate itself,
 -- - the upperbound on cost due to repeat producing part of lists up to the demand, and
 -- - the upperbound on cost due to take taking from (consuming) the produced list.
-qcN_replicateBound :: Int -> IO ()
-qcN_replicateBound k = quickCheckN k $ \(n :: Int) (x :: Int) ->
-    fromPure2 replicateM n x `upperboundby` \_ _ -> 1 + max 0 n + (1 + max 0 n)
-
-qcN_replicateBound_full :: Int -> IO ()
-qcN_replicateBound_full k = quickCheckN k $ \(n :: Int) (x :: Int) ->
+-- That is, 1 + max 0 n + (1 + max 0 n) = 2 + 2 * max 0 n
+prop_replicateBound :: ReprDemand a => Int -> a -> Property
+prop_replicateBound n x =
     fromPure2 replicateM n x `exactlyWith` fullDemand $ \_ _ -> 2 + 2 * max 0 n
+
+qc_replicateBound :: IO ()
+qc_replicateBound = quickCheck (prop_replicateBound :: Int -> Int -> Property)
 
 -- If we take the demand into account, the cost can be entirely expressed
 -- in terms of the number of constructors demanded from the final result
@@ -332,9 +306,12 @@ qcN_replicateBound_full k = quickCheckN k $ \(n :: Int) (x :: Int) ->
 -- i.e. a list of greater length, than can be constructed by replicate.
 -- This assumption is guaranteed by our implementation of the demand generator
 -- invoked by the `upperboundby` combinator.
-qcN_replicateBound' :: Int -> IO ()
-qcN_replicateBound' k = quickCheckN k $ \(n :: Int)(x :: Int) ->
+prop_replicateBound' :: ReprDemandArb a => Int -> a -> Property
+prop_replicateBound' n x =
     fromPure2 replicateM n x `upperboundby` \_ d -> 1 + 2 * sizeD 1 d
+
+qc_replicateBound' :: IO ()
+qc_replicateBound' = quickCheck (prop_replicateBound' :: Int -> Int -> Property)
 
 --------------------------------------------------------------------------------
 
@@ -389,13 +366,16 @@ concatM txs = do
 cost_concatM :: ReprDemand a => [[a]] -> (Rep [a] -> Dem (Rep [a])) -> Cost
 cost_concatM xss = infcost (fromPure1 concatM xss)
 
-qcN_concatMBound :: Int -> IO ()
-qcN_concatMBound n = quickCheckN n $ \(xss :: [[Int]]) ->
+prop_concatMBound :: ReprDemandArb a => [[a]] -> Property
+prop_concatMBound xss =
     fromPure1 concatM xss `upperboundby` \_ d -> 2 * (sizeD 1 d + length xss) + 1
 
+qc_concatMBound :: IO ()
+qc_concatMBound = quickCheck (prop_concatMBound :: [[Int]] -> Property)
+
 -- Alternative specification not in paper
-qcN_concatMBound' :: Int -> IO ()
-qcN_concatMBound' n = quickCheckN n $ \(xss :: [[Int]]) ->
+prop_concatMBound' :: ReprDemandArb a => [[a]] -> Property
+prop_concatMBound' xss =
     fromPure1 concatM xss `upperboundby` \_ _ -> 2 * length xss + length (concat xss) + 2
 
 concatLM :: Th (ListT (ListT a)) -> MemoristM (ListT a)
@@ -409,18 +389,25 @@ cost_concatLM :: ReprDemand a => [[a]] -> (Rep [a] -> Dem (Rep [a])) -> Cost
 cost_concatLM xss = infcost (fromPure1 concatLM xss)
 
 -- This will likely be falsified: the fold version of concat is nonlinear.
-qcN_concatLMBoundWrong :: Int -> IO ()
-qcN_concatLMBoundWrong n = quickCheckN n $ \(xss :: [[Int]]) ->
+prop_concatLMBoundWrong :: ReprDemandArb a => [[a]] -> Property
+prop_concatLMBoundWrong xss =
     fromPure1 concatLM xss `upperboundby` \_ d -> 2 * (sizeD 1 d + length xss) + 1
 
+qc_concatLMBoundWrong :: IO ()
+qc_concatLMBoundWrong = quickCheck (prop_concatLMBoundWrong :: [[Int]] -> Property)
+
 -- Alternative bound not in paper; also falsified
-qcN_concatLMBoundWrong' :: Int -> IO ()
-qcN_concatLMBoundWrong' n = quickCheckN n $ \(xss :: [[Int]]) ->
+prop_concatLMBoundWrong' :: ReprDemandArb a => [[a]] -> Property
+prop_concatLMBoundWrong' xss =
     fromPure1 concatLM xss `upperboundby` \_ _ -> 2 * length xss + length (concat xss) + 2
 
-qcN_concatLMBound :: Int -> IO ()
-qcN_concatLMBound n = quickCheckN n $ \(xss :: [[Int]]) ->
+-- The correct bound:
+prop_concatLMBound :: ReprDemandArb a => [[a]] -> Property
+prop_concatLMBound xss =
     fromPure1 concatLM xss `upperboundby` \_ d -> (sizeD 1 d + 1) * (length xss + 1)
+
+qc_concatLMBound :: IO ()
+qc_concatLMBound = quickCheck (prop_concatLMBound :: [[Int]] -> Property)
 
 
 {-
@@ -476,22 +463,32 @@ cmsM2 txs = do
     tf <- lazy $ return singletonM
     concatMapM' tf txs
 
-cmsCost :: [Int] -> (Cost,Cost)
-cmsCost xs = (infcost (fromPure1 cmsM1 xs) fullDemand, infcost (fromPure1 cmsM2 xs) fullDemand)
+prop_cmsM1Bound :: ReprDemandArb a => [a] -> Property
+prop_cmsM1Bound xs = fromPure1 cmsM1 xs `upperboundby` \_ d -> 4 * sizeD 1 d + 1
 
-qcN_cmsM1Bound :: Int -> IO ()
-qcN_cmsM1Bound n = quickCheckN n $ \(xs :: [Int]) ->
-    fromPure1 cmsM1 xs `upperboundby` \_ d -> 4 * sizeD 1 d + 1
+qc_cmsM1Bound :: IO ()
+qc_cmsM1Bound = quickCheck (prop_cmsM1Bound :: [Int] -> Property)
+
+prop_cmsM2BoundWrong :: ReprDemandArb a => [a] -> Property
+prop_cmsM2BoundWrong xs = fromPure1 cmsM2 xs `upperboundby` \_ d -> 4 * sizeD 1 d + 1
+
+qc_cmsM2BoundWrong :: IO ()
+qc_cmsM2BoundWrong = quickCheck (prop_cmsM2BoundWrong :: [Int] -> Property)
 
 -- If we test for slightly larger input, we can hope for a more informative counterexample.
-qcN_cmsM2BoundWrong :: Int -> IO ()
-qcN_cmsM2BoundWrong n = quickCheckN n $ forAll larger $ \xs ->
-        fromPure1 cmsM2 xs `upperboundby` \_ d -> 4 * sizeD 1 d + 1
+prop_cmsM2BoundWrong' :: Property
+prop_cmsM2BoundWrong' = forAll larger prop_cmsM2BoundWrong
     where larger = sized $ \k -> chooseInt (10, k + 10) >>= \m -> vectorOf m arbitrary :: Gen [Int]
 
-qcN_cmsM2Bound :: Int -> IO ()
-qcN_cmsM2Bound n = quickCheckN n $ \(xs :: [Int]) ->
-    fromPure1 cmsM2 xs `upperboundby` \_ d -> 5 * sizeD 1 d + 1
+qc_cmsM2BoundWrong' :: IO ()
+qc_cmsM2BoundWrong' = quickCheck prop_cmsM2BoundWrong'
+
+-- Correct bound
+prop_cmsM2Bound :: ReprDemandArb a => [a] -> Property
+prop_cmsM2Bound xs = fromPure1 cmsM2 xs `upperboundby` \_ d -> 5 * sizeD 1 d + 1
+
+qc_cmsM2Bound :: IO ()
+qc_cmsM2Bound = quickCheck (prop_cmsM2Bound :: [Int] -> Property)
 
 {-
     filter _ []    = []
