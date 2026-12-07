@@ -2,8 +2,10 @@
 *.code-workspace
 .vscode
 .local
+.archive
 *.tar.gz
 
+notes/
 templates/
 
 # Haskell
