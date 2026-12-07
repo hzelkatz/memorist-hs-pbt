@@ -1,7 +1,7 @@
 # Property-based testing of lazy evaluation cost in Haskell
 
 This repo contains a QuickCheck-based property-based testing framework implemented in Haskell for testing specifications about lazy evaluation cost of functions and programs.
-It also contains several case studies, such as some common first- and higher-order list functions (also including the `replicate` function that works on potentially infinite lists), the insertion sort and merge sort algorithms, the batched queue and Okasaki's banker's queue, and an infinite-list based implementation of NewtonRaphson approximation.
+It also contains several case studies, such as some common first- and higher-order list functions (also including the `replicate` function that works on potentially infinite lists), the insertion sort and merge sort algorithms, and the batched queue and Okasaki's banker's queue.
 
 
 ## Getting Started
@@ -74,10 +74,8 @@ The directory is structured as follows:
       * `Bankers.hs` - Okasaki's banker's queue
       * `Base.hs` - queue interface and traces
       * `Batched.hs` - the batched queue
-      * `BatchedLazy.hs` - a 'lazy' version of the batched queue
     * `List.hs` - functions on lists
     * `ListSort.hs` - sorting algorithms on lists, including insertion sort and merge sort
-    * `NewtonRaphson.hs` - Newton-Raphson approximation
     * `Util.hs`
   * `Infer/`
     * `Infer.hs` - lazy cost derivation and testing interface

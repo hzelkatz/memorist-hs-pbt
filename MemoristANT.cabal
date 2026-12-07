@@ -17,18 +17,13 @@ library
     import:           settings
     exposed-modules:
         Memorist.Memorist
-        -- Memorist.MemoristStrict
         Memorist.Data.List
         Memorist.Example.List
         Memorist.Example.ListSort
         Memorist.Example.Queue.Base
         Memorist.Example.Queue.Bankers
         Memorist.Example.Queue.Batched
-        Memorist.Example.Queue.BatchedLazy
-        Memorist.Example.NewtonRaphson
-        -- ** Not done:
-        Memorist.Example.ListInf
-    -- other-modules:
+    other-modules:
         Memorist.Base.Thunk
         Memorist.Base.Core
         Memorist.Base.ANT
@@ -38,9 +33,7 @@ library
         Memorist.Data.Interface.Demand
         Memorist.Infer.Infer
         -- Memorist.Base.Strict
-        Memorist.Example.Util
-    -- No export:
-        -- Memorist.Example.Test
+        -- Memorist.Example.Util
     -- other-extensions:
     build-depends: 
         base >=4.14 && <5,
