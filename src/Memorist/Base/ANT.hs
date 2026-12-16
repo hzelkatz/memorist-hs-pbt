@@ -1,4 +1,4 @@
--- The main version of the Memorist monad, based on our variant of
+-- The main version of the Memorist monad, based on our new variant of
 -- the Memorist semantics that employs the ancestral thunk naming.
 
 {-# LANGUAGE MultiParamTypeClasses #-}

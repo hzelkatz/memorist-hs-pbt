@@ -66,13 +66,6 @@ prop_insertionSortBoundWrong' = noShrinking (prop_insertionSortBoundWrong :: [In
 qc_insertionSortBoundWrong' :: IO ()
 qc_insertionSortBoundWrong' = quickCheck prop_insertionSortBoundWrong'
 
-{-
-prop_insertionSortBoundWrong'' :: Property
-prop_insertionSortBoundWrong'' = noShrinking $ \(xs :: [Int]) ->
-    fromPure1 insertionSortM xs `upperboundWith` fullDemand $
-        \_ _ -> let n = fromIntegral (length xs) in 1 + n * logBase 2 (max 1 n) :: Double
--}
-
 -- We can give, e.g., the following upper bound on the computation cost in the worst case.
 -- This bound is not the tightest possible but intuitive enough.
 -- This follows our understanding of the algorithm: its worst-case
@@ -97,28 +90,6 @@ prop_insertionSortSortedBound xs =
 
 qc_insertionSortSortedBound :: IO ()
 qc_insertionSortSortedBound = quickCheck (prop_insertionSortSortedBound :: SortedList Int -> Property)
-
-{-
-qc_insertionSortSortedCost :: Int -> IO ()
-qc_insertionSortSortedCost = quickCheck $ \(xs :: SortedList Int) ->
-    let sorted = getSorted xs in
-    fromPure1 insertionSortM sorted `exactly` \_ _ -> max 0 (length sorted - 1)
--}
-
-{-
--- But it cannot do better (fewer comparisons than number of elements in the list)
--- for already-sorted list with less demand on the final result.
--- The test below will likely provide an example illustrating this.
--- This is intuitive, since we still have to check every element in the list once
--- even if we are only need just the head from the sorted list.
-prop_insertionSortSortedCostWrong :: (ReprDemandArb a, Ord (Rep a)) => SortedList a -> Property
-prop_insertionSortSortedCostWrong xs =
-    let sorted = getSorted xs in
-    fromPure1 insertionSortM sorted `upperboundby` \_ d -> sizeD 0 d
-
-qc_insertionSortSortedCostWrong :: IO ()
-qc_insertionSortSortedCostWrong = quickCheck (prop_insertionSortSortedCostWrong :: SortedList Int -> Property)
--}
 
 -- -----------------------------------------------------------------------------
 

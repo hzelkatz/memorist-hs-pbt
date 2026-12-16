@@ -25,11 +25,6 @@ Run
 stack build
 ```
 
-Alternatively, if `cabal` is preferred:
-```
-cabal build
-```
-
 
 ### Running the tests
 
@@ -55,10 +50,10 @@ Additional notes:
 
 ## Directory Structure
 
-The directory is structured as follows:
+The directory `src` of source code is structured as follows:
 * `Memorist/`
   * `Base/`
-    * `ANT.hs` - the Memorist monad based on our variant of the Memorist Semantics that uses ancestral thunk naming (main contribution of the current paper)
+    * `ANT.hs` - the Memorist monad based on our new variant of the Memorist Semantics that uses ancestral thunk naming (main contribution of the current paper)
     * `Core.hs` - core monadic structures underlying the Memorist monad
     * `Extension.hs` - some useful monadic combinators
     * `Strict.hs` - the Memorist monad based on the original Memorist Semantics
@@ -76,7 +71,6 @@ The directory is structured as follows:
       * `Batched.hs` - the batched queue
     * `List.hs` - functions on lists
     * `ListSort.hs` - sorting algorithms on lists, including insertion sort and merge sort
-    * `Util.hs`
   * `Infer/`
     * `Infer.hs` - lazy cost derivation and testing interface
   * `Memorist.hs` - re-exporting the Memorist monad
