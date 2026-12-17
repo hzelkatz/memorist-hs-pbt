@@ -1,19 +1,27 @@
 # Property-based testing of lazy evaluation cost in Haskell
 
-This repo contains a QuickCheck-based property-based testing framework implemented in Haskell for testing specifications about lazy evaluation cost of functions and programs.
-It also contains several case studies, such as some common first- and higher-order list functions (also including the `replicate` function that works on potentially infinite lists), the insertion sort and merge sort algorithms, and the batched queue and Okasaki's banker's queue.
+This repository contains a QuickCheck-based property-based testing framework implemented in Haskell
+for testing cost specifications of lazily evaluated functions and programs,
+as described in the paper "QuickChecking the Cost of Laziness over Infinite Structures".
+
+It includes the framework's source code and several case studies:
+some common first- and higher-order list functions, including (but not limited to) `++`, `take`, and `replicate`;
+the insertion sort and merge sort algorithms;
+and the batched queue and Okasaki's banker's queue.
 
 
 ## Getting Started
 
 ### Haskell and GHC
 
-The framework is implemented in the functional language Haskell, specifically with the GHC 2021 language set, and requires [GHC, the Glasgow Haskell Compiler](https://www.haskell.org/ghc/), for compilation.
+The framework is implemented in Haskell using the GHC 2021 language set
+and requires [GHC, the Glasgow Haskell Compiler](https://www.haskell.org/ghc/) to compile.
 
-We have used GHC version 9.10.3, which can be installed using [`ghcup`](https://www.haskell.org/ghcup/) or [Stack](https://docs.haskellstack.org/en/stable/).
-The implementation might work with newer versions of GHC, although we have not tested yet.
+The framework has been tested with GHC 9.10.3, which can be installed using
+[`ghcup`](https://www.haskell.org/ghcup/) or [Stack](https://docs.haskellstack.org/en/stable/).
+The implementation may work with newer versions of GHC, although we have not tested them.
 
-This version of GHC also requires `cabal-install` version 3.10.2.0 or later.
+This version of GHC also requires `cabal-install` 3.10.2.0 or later.
 
 More information about GHC 9.10.3 can be found [here](https://www.haskell.org/ghc/download_ghc_9_10_3.html).
 
@@ -32,7 +40,7 @@ After compilation, run
 ```
 stack exec -- memorist
 ```
-This tests all properties described in the paper, plus a few more.
+This runs all the properties described in the paper, along with a few additional ones.
 
 To change the number of tests run for each property, simply provide the number as an argument, e.g.:
 ```
@@ -42,15 +50,15 @@ The default argument is 1000.
 
 Additional notes:
 - Property-based testing does not guarantee that a counterexample can always be found when the property does not hold.
-  So for examples specified with incorrect bounds, it is possible to have a run that passes all tests.
-  Increasing numbers of tests can often make it more likely to discover a counterexample.
+  Therefore, examples with incorrect bounds may still pass all tests in a given run.
+  Increasing the number of tests can make it more likely that a counterexample will be found.
   For the examples included here, 1000 tests per property typically work well.
-- Some examples are expected to run slower than the others, since some of the functions we studied are less efficient in general.
+- Some examples are expected to run more slowly than others because the functions studied are less efficient.
 
 
 ## Directory Structure
 
-The directory `src` of source code is structured as follows:
+The source code in the `src` directory is organized as follows:
 * `Memorist/`
   * `Base/`
     * `ANT.hs` - the Memorist monad based on our new variant of the Memorist Semantics that uses ancestral thunk naming (main contribution of the current paper)
@@ -78,6 +86,6 @@ The directory `src` of source code is structured as follows:
 
 ## References
 
-The framework here is based on a lazy variant of the Memorist Semantics.
+As described in the paper, this framework is based on a variant of the Memorist Semantics.
 
-The Memorist Semantics is originally introduced in [Li et al. (2026)](https://doi.org/10.1007/978-3-032-22720-1_17).
+The Memorist Semantics was originally introduced by [Li et al. (2026)](https://doi.org/10.1007/978-3-032-22720-1_17).
